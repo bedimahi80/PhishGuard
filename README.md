@@ -4,13 +4,14 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 
 ## Features
 
-- Checks URL text without visiting or downloading anything from the submitted website.
+- Checks URL text without visiting the submitted website in a quick scan.
 - Normalizes supported URLs and blocks local or private network addresses.
 - Shows a score from 0 to 100, a verdict, confidence, evidence, and recommendations.
 - Saves anonymous scan history in PostgreSQL with Prisma when the database is available.
 - Reuses a recent scan for the same normalized URL and shows the latest ten scans for this browser.
 - Checks Upstash Redis before PostgreSQL and shares a 20-scans-per-minute limit.
 - Checks threat-intelligence providers without opening the submitted website.
+- Offers an optional safe HTML-only Deep Scan with separate rate and cooldown limits.
 - Keeps website content classification separate as a later-stage feature.
 - Includes a small in-memory API rate limit.
 
@@ -20,9 +21,10 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 2. The server validates and normalizes the URL, then calculates its SHA-256 hash.
 3. Simple rules look for patterns such as HTTP, a URL shortener, a suspicious word, or a brand lookalike.
 4. Available threat-intelligence providers check the cleaned URL in parallel.
-5. PhishGuard combines the rule score and provider matches. A result is an estimate, not proof that a website is safe or harmful.
+5. Deep Scan is optional; when selected, the server safely downloads HTML after the URL and provider checks.
+6. PhishGuard combines rule, provider, and optional page evidence. A result is an estimate, not proof that a website is safe or harmful.
 
-PhishGuard never opens the submitted website. For threat-list checks, the cleaned URL is sent to Google Safe Browsing, URLhaus, and VirusTotal. OpenPhish's feed is downloaded by the server and checked locally.
+Quick scans do not open the submitted website. For threat-list checks, the cleaned URL is sent to Google Safe Browsing, URLhaus, and VirusTotal. OpenPhish's feed is downloaded by the server and checked locally.
 
 ## Run on Windows
 
@@ -74,6 +76,7 @@ POST /api/scan
   -> Redis scan cache
   -> PostgreSQL recent scan
   -> fresh security scan
+  -> optional safe page download and analysis
 ```
 
 Redis keeps only scan results for up to 24 hours. Raw IP addresses are never stored; the rate limiter uses a salted SHA-256 hash of the client IP.
@@ -107,6 +110,18 @@ Free-plan notes from the providers:
 
 Google-listed results include Google's required advisory attribution. No-match results can still miss a threat or incorrectly flag a safe URL.
 
+## Stage 5A: Safe Page Inspector
+
+Select **Deep scan (safely visits the page)** to download a small amount of HTML and check for visible warning signs. The server parses the HTML as text only: it does not run JavaScript, open a browser, or show the downloaded page in the app. A quick scan does not visit the submitted website.
+
+The inspector checks the destination before every connection and redirect. It rejects private and special IP addresses, including addresses that resolve to them, and checks DNS again at connection time to help prevent DNS rebinding. It follows redirects manually, allows only HTTP/HTTPS on ports 80 or 443, stops after five redirects, reads no more than 1 MB, and has an 8-second total time limit. Deep scans are limited to five per minute per client and the same URL can only be deeply scanned once every ten minutes.
+
+Only small derived facts and page warning rules are saved with scan history and Redis results. Downloaded HTML and extracted visible text are kept only in memory while the server analyzes the page; they are not saved or sent to the browser. The browser shows the page title and safe summary facts as plain text.
+
+**Never deploy this without the network safety rules.**
+
+If inspection fails or a response is not HTML, PhishGuard keeps the URL and threat-intelligence scan result and marks page inspection unavailable or not HTML.
+
 Run the checks:
 
 ```powershell
@@ -121,20 +136,21 @@ npm run build
 - `src/components` — the URL form and the two separate result cards.
 - `src/lib/url` — URL validation and normalization.
 - `src/lib/engines/security` — security rules, brand names, and scoring.
+- `src/lib/inspector` — safe HTML download and page analysis for Deep Scan.
 - `src/lib/engines/content` — placeholder for future content classification.
 - `tests` — URL validation, scoring, and mocked scan, cache, and rate-limit tests.
 
 ## Security notes
 
 - Do not paste private or sensitive URLs into a public demo.
-- Local/private network hosts are rejected to prepare for possible deep scanning later.
+- Local/private network destinations are rejected before every Deep Scan connection and redirect.
 - Brand and URL rules are simple clues and may miss threats or flag safe sites.
 - If Upstash is unavailable, the in-memory rate-limit fallback resets when the server restarts and is not shared across instances.
-- Future scanning must keep protections against server-side request forgery (SSRF).
+- Deep Scan protections against server-side request forgery (SSRF) and DNS rebinding must remain enabled.
 
 ## Disclaimer
 
-This is an automated estimate based on the URL text only. It is not a guarantee and is not a substitute for security software or careful judgment.
+This is an automated estimate based on URL text, threat-intelligence checks, and optional safe HTML facts. It is not a guarantee and is not a substitute for security software or careful judgment.
 
 ## Roadmap
 
@@ -142,8 +158,9 @@ This is an automated estimate based on the URL text only. It is not a guarantee 
 2. **Stage 2:** PostgreSQL and Prisma scan history (this stage).
 3. **Stage 3:** Redis cache and shared rate limits (this stage).
 4. **Stage 4:** Threat intelligence checks.
-5. **Stage 5:** Deep scan with Playwright and content classification.
-6. **Stage 6:** Accounts, admin tools, Docker, and CI.
+5. **Stage 5A:** Safe page inspection without a browser or JavaScript execution.
+6. **Stage 5B:** Content classification.
+7. **Stage 6:** Accounts, admin tools, Docker, and CI.
 
 ## License
 

@@ -2,6 +2,7 @@ import { isIP } from "node:net";
 import { z } from "zod";
 import type { Scan } from "@/generated/prisma/client";
 import {
+  pageInspectionSchema,
   threatIntelResultSchema,
   type SecurityScan,
 } from "@/lib/types";
@@ -15,9 +16,11 @@ const storedResultSchema = z.object({
       title: z.string(),
       points: z.number(),
       explanation: z.string(),
+      source: z.literal("page").optional(),
     }),
   ),
   intel: z.array(threatIntelResultSchema).nullable(),
+  page: pageInspectionSchema.nullable(),
   recommendations: z.string(),
 });
 
@@ -39,6 +42,7 @@ export function toSecurityScan(row: Scan): SecurityScan {
     confidence: result.confidence,
     evidence: result.evidence,
     intel: result.intel ?? [],
+    page: result.page,
     recommendations: result.recommendations,
   };
 }

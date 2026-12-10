@@ -33,6 +33,7 @@ model Scan {
   confidence        Confidence
   evidence          Json
   intel             Json?
+  page              Json?
   recommendations   Json
   engineVersion     String
   visitorId         String

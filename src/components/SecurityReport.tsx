@@ -81,7 +81,7 @@ export default function SecurityReport({
   const style = verdictStyles[scan.verdict];
   const VerdictIcon = style.icon;
   const ruleEvidence = scan.evidence.filter(
-    (item) => !item.id.startsWith("intel-"),
+    (item) => !item.id.startsWith("intel-") && item.source !== "page",
   );
   const intelEvidence = scan.evidence.filter((item) =>
     item.id.startsWith("intel-"),
@@ -210,6 +210,87 @@ export default function SecurityReport({
           and can have false positives and false negatives.
         </p>
       </div>
+
+      {scan.page && (
+        <div className="mt-6 rounded-xl border border-slate-200 p-4 dark:border-slate-700">
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">
+            Page inspection
+          </h3>
+          {scan.page.status === "unavailable" ? (
+            <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+              Deep scan unavailable.
+            </p>
+          ) : (
+            <>
+              {scan.page.status === "not_html" && (
+                <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                  The response was not HTML, so page text was not analyzed.
+                </p>
+              )}
+              {scan.page.finalUrl && (
+                <p className="mt-3 break-all text-sm text-slate-700 dark:text-slate-200">
+                  <span className="font-medium">Final URL: </span>
+                  {scan.page.finalUrl}
+                </p>
+              )}
+              <dl className="mt-3 grid gap-2 text-sm text-slate-700 dark:text-slate-200 sm:grid-cols-2">
+                <div>
+                  <dt className="inline font-medium">Redirect hops: </dt>
+                  <dd className="inline">
+                    {scan.page.redirects.length}
+                    {scan.page.redirects.length > 0
+                      ? ` (HTTP ${scan.page.redirects.join(" → ")})`
+                      : ""}
+                    {scan.page.statusCode ? `; final HTTP ${scan.page.statusCode}` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">Password field: </dt>
+                  <dd className="inline">
+                    {scan.page.hasPasswordField ? "Yes" : "No"}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">Forms: </dt>
+                  <dd className="inline">{scan.page.formCount}</dd>
+                </div>
+                <div>
+                  <dt className="inline font-medium">External scripts: </dt>
+                  <dd className="inline">{scan.page.externalScriptCount}</dd>
+                </div>
+              </dl>
+              {scan.page.title && (
+                <p className="mt-3 break-words text-sm text-slate-700 dark:text-slate-200">
+                  <span className="font-medium">Page title: </span>
+                  {scan.page.title}
+                </p>
+              )}
+              {scan.page.evidence.length > 0 ? (
+                <ul className="mt-4 space-y-3">
+                  {scan.page.evidence.map((item) => (
+                    <li
+                      className="border-l-2 border-amber-400 pl-3"
+                      key={item.id}
+                    >
+                      <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
+                        {item.title}{" "}
+                        <span className="text-slate-500">(+{item.points})</span>
+                      </p>
+                      <p className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">
+                        {item.explanation}
+                      </p>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
+                  No page inspection warning signs were found.
+                </p>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       <div className="mt-6">
         <h3 className="text-sm font-semibold text-slate-900 dark:text-slate-100">

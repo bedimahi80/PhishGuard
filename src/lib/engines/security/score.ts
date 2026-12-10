@@ -1,5 +1,6 @@
 import type {
   Confidence,
+  PageInspection,
   SecurityRule,
   ThreatIntelResult,
   Verdict,
@@ -75,10 +76,11 @@ function makeIntelEvidence(result: ThreatIntelResult): SecurityRule {
 export function scoreSecurityRules(
   rules: SecurityRule[],
   intel: ThreatIntelResult[] = [],
+  pageEvidence: PageInspection["evidence"] = [],
 ): ScoreResult {
   const rulesScore = Math.min(
     100,
-    rules.reduce((total, rule) => total + rule.points, 0),
+    [...rules, ...pageEvidence].reduce((total, rule) => total + rule.points, 0),
   );
   const intelMinimum = Math.max(0, ...intel.map(getIntelMinimum));
   const score = Math.max(rulesScore, intelMinimum);
@@ -105,6 +107,6 @@ export function scoreSecurityRules(
     verdict,
     confidence,
     recommendations,
-    evidence: [...rules, ...intelEvidence],
+    evidence: [...rules, ...pageEvidence, ...intelEvidence],
   };
 }

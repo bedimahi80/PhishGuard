@@ -1,12 +1,13 @@
 import { isIP } from "node:net";
 import { z } from "zod";
 import {
+  pageInspectionSchema,
   threatIntelResultSchema,
   type SecurityScan,
 } from "@/lib/types";
 
 export const CACHE_TTL_HOURS = 24;
-export const ENGINE_VERSION = "intel-v2";
+export const ENGINE_VERSION = "deep-v1";
 
 export const redisScanSchema = z
   .object({
@@ -23,9 +24,11 @@ export const redisScanSchema = z
         title: z.string(),
         points: z.number(),
         explanation: z.string(),
+        source: z.literal("page").optional(),
       }),
     ),
     intel: z.array(threatIntelResultSchema),
+    page: pageInspectionSchema.nullable(),
     recommendations: z.string(),
     engineVersion: z.literal(ENGINE_VERSION),
     scannedAt: z.string().datetime(),
@@ -34,11 +37,17 @@ export const redisScanSchema = z
 
 export type RedisScan = z.infer<typeof redisScanSchema>;
 
-export function getScanCacheKey(urlHash: string): string {
-  return `pg:scan:${ENGINE_VERSION}:${urlHash}`;
+export function getScanCacheKey(
+  urlHash: string,
+  mode: "quick" | "deep" = "quick",
+): string {
+  return `pg:scan:${ENGINE_VERSION}:${mode}:${urlHash}`;
 }
 
-export function toRedisScan(scan: SecurityScan, scannedAt: string): RedisScan {
+export function toRedisScan(
+  scan: SecurityScan,
+  scannedAt: string,
+): RedisScan {
   return {
     canonicalUrl: scan.canonicalUrl,
     urlHash: scan.hash,
@@ -52,8 +61,10 @@ export function toRedisScan(scan: SecurityScan, scannedAt: string): RedisScan {
       title: rule.title,
       points: rule.points,
       explanation: rule.explanation,
+      ...(rule.source ? { source: rule.source } : {}),
     })),
     intel: scan.intel,
+    page: scan.page,
     recommendations: scan.recommendations,
     engineVersion: ENGINE_VERSION,
     scannedAt,
@@ -77,6 +88,7 @@ export function fromRedisScan(scan: RedisScan): SecurityScan {
     confidence: scan.confidence,
     evidence: scan.evidence,
     intel: scan.intel,
+    page: scan.page,
     recommendations: scan.recommendations,
   };
 }

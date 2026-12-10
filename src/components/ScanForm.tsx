@@ -61,6 +61,7 @@ const examples = [
 
 export default function ScanForm() {
   const [url, setUrl] = useState("");
+  const [deep, setDeep] = useState(false);
   const [scan, setScan] = useState<SecurityScan | null>(null);
   const [source, setSource] = useState<
     "database" | "fresh" | "redis" | null
@@ -128,7 +129,7 @@ export default function ScanForm() {
       const response = await fetch("/api/scan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url, deep }),
       });
       const result = (await response.json()) as
         | ScanResponse
@@ -233,23 +234,44 @@ export default function ScanForm() {
             type="text"
             value={url}
           />
-          <button
-            className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
-            disabled={loading}
-            type="submit"
-          >
-            {loading ? (
-              <>
-                <LoaderCircle aria-hidden="true" className="animate-spin" size={18} />
-                Analyzing…
-              </>
-            ) : (
-              <>
-                <Search aria-hidden="true" size={18} />
-                Analyze
-              </>
-            )}
-          </button>
+          <div className="flex flex-col gap-2">
+            <button
+              className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-blue-700 px-5 font-semibold text-white transition hover:bg-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-blue-600 dark:hover:bg-blue-500"
+              disabled={loading}
+              type="submit"
+            >
+              {loading ? (
+                <>
+                  <LoaderCircle aria-hidden="true" className="animate-spin" size={18} />
+                  Analyzing…
+                </>
+              ) : (
+                <>
+                  <Search aria-hidden="true" size={18} />
+                  Analyze
+                </>
+              )}
+            </button>
+            <div className="min-w-52">
+              <label
+                className="flex items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-200"
+                htmlFor="deep-scan"
+              >
+                <input
+                  checked={deep}
+                  className="size-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 dark:border-slate-600"
+                  disabled={loading}
+                  id="deep-scan"
+                  onChange={(event) => setDeep(event.target.checked)}
+                  type="checkbox"
+                />
+                Deep scan (safely visits the page)
+              </label>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Our server downloads the page without running its scripts.
+              </p>
+            </div>
+          </div>
         </div>
         <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
           To check threat lists, the URL is sent to Google Safe Browsing,

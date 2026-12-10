@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
 import type { Redis } from "@upstash/redis";
 import { z } from "zod";
 import { checkThreatIntelligence } from "@/lib/engines/security/intel";
 import { runSecurityRules } from "@/lib/engines/security/rules";
 import { scoreSecurityRules } from "@/lib/engines/security/score";
-import type { SecurityScan } from "@/lib/types";
+import { inspectPage } from "@/lib/inspector/analyze-page";
+import type { PageInspection, SecurityScan } from "@/lib/types";
 import { getPrismaClient } from "@/lib/prisma";
 import { getRedisState } from "@/lib/redis";
 import {
@@ -22,24 +24,39 @@ import { validateAndNormalizeUrl } from "@/lib/url/validate";
 
 const requestSchema = z.object({
   url: z.string().trim().min(1).max(2048),
+  deep: z.boolean().default(false),
 });
 
 const windowMs = 60_000;
+const deepCooldownMs = 10 * 60_000;
 const rateLimits = new Map<string, { startedAt: number; count: number }>();
+const deepRateLimits = new Map<string, { startedAt: number; count: number }>();
+const deepCooldowns = new Map<string, number>();
 
-function checkMemoryRateLimit(identifier: string) {
+function getClientIdentifier(request: NextRequest): string {
+  // This header can be faked unless the app runs behind a trusted proxy.
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
+  const salt = process.env.RATE_LIMIT_SALT ?? "";
+  return createHash("sha256").update(`${ip}:${salt}`).digest("hex");
+}
+
+function checkMemoryRateLimit(
+  identifier: string,
+  limit: number,
+  windows: Map<string, { startedAt: number; count: number }>,
+) {
   const now = Date.now();
 
-  for (const [key, window] of rateLimits) {
-    if (now - window.startedAt >= windowMs) rateLimits.delete(key);
+  for (const [key, window] of windows) {
+    if (now - window.startedAt >= windowMs) windows.delete(key);
   }
 
-  const current = rateLimits.get(identifier);
+  const current = windows.get(identifier);
   if (!current || now - current.startedAt >= windowMs) {
-    rateLimits.set(identifier, { startedAt: now, count: 1 });
+    windows.set(identifier, { startedAt: now, count: 1 });
     return { allowed: true, retryAfterSeconds: 0 };
   }
-  if (current.count >= 20) {
+  if (current.count >= limit) {
     const resetAt = current.startedAt + windowMs;
     return {
       allowed: false,
@@ -52,10 +69,7 @@ function checkMemoryRateLimit(identifier: string) {
 }
 
 async function checkScanRateLimit(request: NextRequest) {
-  // This header can be faked unless the app runs behind a trusted proxy.
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0].trim() || "unknown";
-  const salt = process.env.RATE_LIMIT_SALT ?? "";
-  const identifier = createHash("sha256").update(`${ip}:${salt}`).digest("hex");
+  const identifier = getClientIdentifier(request);
 
   try {
     const state = getRedisState();
@@ -76,7 +90,42 @@ async function checkScanRateLimit(request: NextRequest) {
     // Use the local limiter if Redis is not working.
   }
 
-  return checkMemoryRateLimit(identifier);
+  return checkMemoryRateLimit(identifier, 20, rateLimits);
+}
+
+async function checkDeepRateLimit(request: NextRequest) {
+  const identifier = getClientIdentifier(request);
+
+  try {
+    const state = getRedisState();
+    if (state.status === "configured" && state.deepRateLimiter) {
+      const result = await state.deepRateLimiter.limit(identifier);
+
+      if (result.reason !== "timeout") {
+        return {
+          allowed: result.success,
+          retryAfterSeconds: Math.max(
+            1,
+            Math.ceil((result.reset - Date.now()) / 1000),
+          ),
+        };
+      }
+    }
+  } catch {
+    // Use the local limiter if Redis is not working.
+  }
+
+  return checkMemoryRateLimit(identifier, 5, deepRateLimits);
+}
+
+function rateLimitedResponse(retryAfterSeconds: number) {
+  return NextResponse.json(
+    { ok: false, error: "Too many scans. Please try again shortly." },
+    {
+      status: 429,
+      headers: { "Retry-After": String(retryAfterSeconds) },
+    },
+  );
 }
 
 async function saveHistory(
@@ -103,8 +152,15 @@ async function saveHistory(
           title: rule.title,
           points: rule.points,
           explanation: rule.explanation,
+          ...(rule.source ? { source: rule.source } : {}),
         })),
         intel: scan.intel,
+        page: scan.page
+          ? {
+              ...scan.page,
+              evidence: scan.page.evidence.map((rule) => ({ ...rule })),
+            }
+          : Prisma.DbNull,
         recommendations: scan.recommendations,
         engineVersion: ENGINE_VERSION,
         visitorId,
@@ -121,12 +177,13 @@ async function cacheScan(
   client: Redis | null,
   scan: SecurityScan,
   scannedAt: string,
+  mode: "quick" | "deep",
 ) {
   if (!client) return;
 
   try {
     await client.set(
-      getScanCacheKey(scan.hash),
+      getScanCacheKey(scan.hash, mode),
       toRedisScan(scan, scannedAt),
       { ex: CACHE_TTL_HOURS * 60 * 60 },
     );
@@ -135,17 +192,51 @@ async function cacheScan(
   }
 }
 
+async function claimDeepCooldown(
+  client: Redis | null,
+  urlHash: string,
+): Promise<boolean> {
+  const key = `pg:deep-cooldown:${urlHash}`;
+  if (client) {
+    try {
+      const result = await client.set(key, "1", {
+        ex: Math.ceil(deepCooldownMs / 1000),
+        nx: true,
+      });
+      return result === "OK";
+    } catch {
+      // Use this server's memory if Redis is not working.
+    }
+  }
+
+  const now = Date.now();
+  for (const [savedHash, expiresAt] of deepCooldowns) {
+    if (expiresAt <= now) deepCooldowns.delete(savedHash);
+  }
+  const expiresAt = deepCooldowns.get(urlHash);
+  if (expiresAt && expiresAt > now) return false;
+
+  deepCooldowns.set(urlHash, now + deepCooldownMs);
+  return true;
+}
+
+function unavailablePage(): PageInspection {
+  return {
+    status: "unavailable",
+    finalUrl: null,
+    redirects: [],
+    statusCode: null,
+    title: "",
+    hasPasswordField: false,
+    formCount: 0,
+    externalScriptCount: 0,
+    evidence: [],
+  };
+}
+
 export async function POST(request: NextRequest) {
   const rateLimit = await checkScanRateLimit(request);
-  if (!rateLimit.allowed) {
-    return NextResponse.json(
-      { ok: false, error: "Too many scans. Please try again shortly." },
-      {
-        status: 429,
-        headers: { "Retry-After": String(rateLimit.retryAfterSeconds) },
-      },
-    );
-  }
+  if (!rateLimit.allowed) return rateLimitedResponse(rateLimit.retryAfterSeconds);
 
   let body: unknown;
   try {
@@ -174,14 +265,50 @@ export async function POST(request: NextRequest) {
   }
 
   const visitor = getVisitor(request);
+  const mode = parsedBody.data.deep ? "deep" : "quick";
+  if (mode === "deep") {
+    const deepRateLimit = await checkDeepRateLimit(request);
+    if (!deepRateLimit.allowed) {
+      return addVisitorCookie(
+        rateLimitedResponse(deepRateLimit.retryAfterSeconds),
+        visitor.visitorId,
+        visitor.isNew,
+      );
+    }
+  }
+
   const makeFreshScan = async (): Promise<SecurityScan> => {
     const evidence = runSecurityRules(normalized.value);
     const intel = await checkThreatIntelligence(normalized.value.canonicalUrl);
-    const result = scoreSecurityRules(evidence, intel);
-    return { ...normalized.value, ...result, intel };
+    let page: PageInspection | null = null;
+
+    if (mode === "deep") {
+      try {
+        const analyzed = await inspectPage(
+          normalized.value.canonicalUrl,
+          normalized.value.registrableDomain,
+        );
+        page = {
+          status: analyzed.status,
+          finalUrl: analyzed.finalUrl,
+          redirects: analyzed.redirects,
+          statusCode: analyzed.statusCode,
+          title: analyzed.title,
+          hasPasswordField: analyzed.hasPasswordField,
+          formCount: analyzed.formCount,
+          externalScriptCount: analyzed.externalScriptCount,
+          evidence: analyzed.evidence,
+        };
+      } catch {
+        page = unavailablePage();
+      }
+    }
+
+    const result = scoreSecurityRules(evidence, intel, page?.evidence ?? []);
+    return { ...normalized.value, ...result, intel, page };
   };
 
-  const cacheKey = getScanCacheKey(normalized.value.hash);
+  const cacheKey = getScanCacheKey(normalized.value.hash, mode);
   let redisClient: Redis | null = null;
 
   try {
@@ -194,6 +321,9 @@ export async function POST(request: NextRequest) {
         const parsedCache = redisScanSchema.safeParse(cachedValue);
         const isCurrentCache =
           parsedCache.success &&
+          (mode === "deep"
+            ? parsedCache.data.page !== null
+            : parsedCache.data.page === null) &&
           parsedCache.data.urlHash === normalized.value.hash &&
           parsedCache.data.canonicalUrl === normalized.value.canonicalUrl &&
           Date.now() - new Date(parsedCache.data.scannedAt).getTime() <
@@ -235,6 +365,10 @@ export async function POST(request: NextRequest) {
           createdAt: {
             gte: new Date(Date.now() - CACHE_TTL_HOURS * 60 * 60 * 1000),
           },
+          page:
+            mode === "deep"
+              ? { not: Prisma.DbNull }
+              : { equals: Prisma.DbNull },
         },
         orderBy: { createdAt: "desc" },
       });
@@ -245,6 +379,7 @@ export async function POST(request: NextRequest) {
           redisClient,
           scan,
           recentScan.createdAt.toISOString(),
+          mode,
         );
         const saved = await saveHistory(
           scan,
@@ -269,10 +404,18 @@ export async function POST(request: NextRequest) {
     // Keep scanning when PostgreSQL is unavailable.
   }
 
+  if (mode === "deep" && !(await claimDeepCooldown(redisClient, normalized.value.hash))) {
+    return addVisitorCookie(
+      rateLimitedResponse(Math.ceil(deepCooldownMs / 1000)),
+      visitor.visitorId,
+      visitor.isNew,
+    );
+  }
+
   const scan = await makeFreshScan();
   const scannedAt = new Date().toISOString();
   const saved = await saveHistory(scan, parsedBody.data.url, visitor.visitorId);
-  await cacheScan(redisClient, scan, scannedAt);
+  await cacheScan(redisClient, scan, scannedAt, mode);
 
   return addVisitorCookie(
     NextResponse.json({

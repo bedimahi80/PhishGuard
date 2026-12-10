@@ -36,6 +36,7 @@ const row: Scan = {
   confidence: "LOW",
   evidence: [],
   intel: null,
+  page: null,
   recommendations: "No strong URL warning signs were found.",
   engineVersion: "intel-v2",
   visitorId,

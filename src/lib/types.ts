@@ -35,6 +35,19 @@ export interface SecurityRule {
   title: string;
   points: number;
   explanation: string;
+  source?: "page";
+}
+
+export interface PageInspection {
+  status: "complete" | "not_html" | "unavailable";
+  finalUrl: string | null;
+  redirects: number[];
+  statusCode: number | null;
+  title: string;
+  hasPasswordField: boolean;
+  formCount: number;
+  externalScriptCount: number;
+  evidence: Array<SecurityRule & { source: "page" }>;
 }
 
 export interface NormalizedUrl {
@@ -52,5 +65,30 @@ export interface SecurityScan extends NormalizedUrl {
   confidence: Confidence;
   evidence: SecurityRule[];
   intel: ThreatIntelResult[];
+  page: PageInspection | null;
   recommendations: string;
 }
+
+export const pageRuleSchema = z
+  .object({
+    id: z.string(),
+    title: z.string(),
+    points: z.number(),
+    explanation: z.string(),
+    source: z.literal("page"),
+  })
+  .strict();
+
+export const pageInspectionSchema = z
+  .object({
+    status: z.enum(["complete", "not_html", "unavailable"]),
+    finalUrl: z.string().url().max(2048).nullable(),
+    redirects: z.array(z.number().int().min(300).max(399)).max(5),
+    statusCode: z.number().int().min(100).max(599).nullable(),
+    title: z.string().max(120),
+    hasPasswordField: z.boolean(),
+    formCount: z.number().int().nonnegative(),
+    externalScriptCount: z.number().int().nonnegative(),
+    evidence: z.array(pageRuleSchema),
+  })
+  .strict();

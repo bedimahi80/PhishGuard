@@ -35,6 +35,12 @@ function isBlockedAddress(hostname: string): boolean {
   return ipVersion === 6 && host === "::1";
 }
 
+export function getRegistrableDomain(hostname: string): string {
+  const host = hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
+  if (isIP(host) !== 0) return host;
+  return host.split(".").slice(-2).join(".");
+}
+
 export function validateAndNormalizeUrl(input: unknown): UrlValidationResult {
   const parsedInput = inputSchema.safeParse(input);
   if (!parsedInput.success) {
@@ -70,11 +76,7 @@ export function validateAndNormalizeUrl(input: unknown): UrlValidationResult {
   }
 
   // This uses the last two labels for now; a Public Suffix List will be used later.
-  const labels = url.hostname.split(".");
-  const registrableDomain =
-    isIP(url.hostname.replace(/^\[|\]$/g, "")) !== 0
-      ? url.hostname
-      : labels.slice(-2).join(".");
+  const registrableDomain = getRegistrableDomain(url.hostname);
   const canonicalUrl = url.toString();
   const hash = createHash("sha256").update(canonicalUrl).digest("hex");
 

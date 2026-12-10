@@ -44,6 +44,7 @@ const cacheValue: RedisScan = {
   confidence: "LOW",
   evidence: [],
   intel: [],
+  page: null,
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   scannedAt,
@@ -61,6 +62,7 @@ const databaseRow: Scan = {
   confidence: "LOW",
   evidence: [],
   intel: [],
+  page: null,
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   visitorId,
@@ -146,9 +148,9 @@ afterEach(() => {
 
 describe("Stage 3 Redis cache and shared rate limit", () => {
   it("uses a new cache version so older results are ignored", () => {
-    expect(ENGINE_VERSION).toBe("intel-v2");
-    expect(getScanCacheKey(normalized.value.hash)).toContain(
-      "pg:scan:intel-v2:",
+    expect(ENGINE_VERSION).toBe("deep-v1");
+    expect(getScanCacheKey(normalized.value.hash, "quick")).toContain(
+      "pg:scan:deep-v1:quick:",
     );
   });
 
@@ -172,7 +174,7 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
 
     expect(result.source).toBe("database");
     expect(redis.set).toHaveBeenCalledWith(
-      getScanCacheKey(normalized.value.hash),
+      getScanCacheKey(normalized.value.hash, "quick"),
       { ...cacheValue, scannedAt: databaseRow.createdAt.toISOString() },
       { ex: CACHE_TTL_HOURS * 60 * 60 },
     );
@@ -186,7 +188,9 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
     const result = await response.json();
 
     expect(result.source).toBe("fresh");
-    expect(redis.del).toHaveBeenCalledWith(getScanCacheKey(normalized.value.hash));
+    expect(redis.del).toHaveBeenCalledWith(
+      getScanCacheKey(normalized.value.hash, "quick"),
+    );
     expect(database.scan.findFirst).toHaveBeenCalledOnce();
   });
 
@@ -209,7 +213,7 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
     const [key, cachedValue] = redis.set.mock.calls[0];
     const cachedText = JSON.stringify(cachedValue);
 
-    expect(key).toBe(getScanCacheKey(normalized.value.hash));
+    expect(key).toBe(getScanCacheKey(normalized.value.hash, "quick"));
     expect(Object.keys(cachedValue)).toEqual([
       "canonicalUrl",
       "urlHash",
@@ -220,6 +224,7 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
       "confidence",
       "evidence",
       "intel",
+      "page",
       "recommendations",
       "engineVersion",
       "scannedAt",

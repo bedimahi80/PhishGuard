@@ -84,6 +84,26 @@ describe("security rules and score", () => {
     expect(scoreSecurityRules(manyRules).verdict).toBe("MALICIOUS");
   });
 
+  it("adds page evidence points to the rules score and keeps the 100-point cap", () => {
+    const result = scoreSecurityRules(
+      [{ id: "rule", title: "Rule", points: 90, explanation: "Rule evidence." }],
+      [],
+      [
+        {
+          id: "page-rule",
+          title: "Page warning",
+          points: 25,
+          explanation: "Page evidence.",
+          source: "page",
+        },
+      ],
+    );
+
+    expect(result.score).toBe(100);
+    expect(result.verdict).toBe("MALICIOUS");
+    expect(result.evidence[1].source).toBe("page");
+  });
+
   it("never reports high confidence", () => {
     expect(scoreSecurityRules([]).confidence).toBe("LOW");
     expect(
