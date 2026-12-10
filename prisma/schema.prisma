@@ -34,6 +34,7 @@ model Scan {
   evidence          Json
   intel             Json?
   page              Json?
+  content           Json?
   recommendations   Json
   engineVersion     String
   visitorId         String

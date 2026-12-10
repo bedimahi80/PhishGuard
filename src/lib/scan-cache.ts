@@ -1,13 +1,14 @@
 import { isIP } from "node:net";
 import { z } from "zod";
 import {
+  contentClassificationSchema,
   pageInspectionSchema,
   threatIntelResultSchema,
   type SecurityScan,
 } from "@/lib/types";
 
 export const CACHE_TTL_HOURS = 24;
-export const ENGINE_VERSION = "deep-v1";
+export const ENGINE_VERSION = "deep-v2";
 
 export const redisScanSchema = z
   .object({
@@ -29,6 +30,7 @@ export const redisScanSchema = z
     ),
     intel: z.array(threatIntelResultSchema),
     page: pageInspectionSchema.nullable(),
+    content: contentClassificationSchema.nullable().optional(),
     recommendations: z.string(),
     engineVersion: z.literal(ENGINE_VERSION),
     scannedAt: z.string().datetime(),
@@ -65,6 +67,7 @@ export function toRedisScan(
     })),
     intel: scan.intel,
     page: scan.page,
+    content: scan.content ?? null,
     recommendations: scan.recommendations,
     engineVersion: ENGINE_VERSION,
     scannedAt,
@@ -89,6 +92,7 @@ export function fromRedisScan(scan: RedisScan): SecurityScan {
     evidence: scan.evidence,
     intel: scan.intel,
     page: scan.page,
+    content: scan.content ?? null,
     recommendations: scan.recommendations,
   };
 }

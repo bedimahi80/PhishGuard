@@ -9,6 +9,40 @@ export type Verdict =
 
 export type Confidence = "LOW" | "MEDIUM" | "HIGH";
 
+export type ContentCategory =
+  | "adult"
+  | "violence"
+  | "hate"
+  | "harassment_offensive"
+  | "gambling"
+  | "drugs"
+  | "other_sensitive";
+
+export type ContentResultStatus = "clear" | "possible" | "likely" | "not_checked";
+export type ContentEvidenceSource =
+  | "local-lexicon"
+  | "openai-moderation";
+
+export interface ContentCategoryResult {
+  [key: string]: unknown;
+  category: ContentCategory;
+  result: ContentResultStatus;
+  confidence: Confidence;
+  evidenceSource: ContentEvidenceSource[];
+}
+
+export interface ContentClassification {
+  [key: string]: unknown;
+  analyzed: boolean;
+  reason?: "deep_scan_off" | "not_html" | "fetch_failed";
+  engines: {
+    [key: string]: unknown;
+    local: true;
+    openai: "used" | "not_configured" | "unavailable";
+  };
+  categories: ContentCategoryResult[];
+}
+
 export const threatIntelResultSchema = z
   .object({
     provider: z.enum([
@@ -50,6 +84,41 @@ export interface PageInspection {
   evidence: Array<SecurityRule & { source: "page" }>;
 }
 
+export const contentCategoryResultSchema = z
+  .object({
+    category: z.enum([
+      "adult",
+      "violence",
+      "hate",
+      "harassment_offensive",
+      "gambling",
+      "drugs",
+      "other_sensitive",
+    ]),
+    result: z.enum(["clear", "possible", "likely", "not_checked"]),
+    confidence: z.enum(["LOW", "MEDIUM", "HIGH"]),
+    evidenceSource: z.array(
+      z.enum(["local-lexicon", "openai-moderation"]),
+    ),
+  })
+  .strict();
+
+export const contentClassificationSchema = z
+  .object({
+    analyzed: z.boolean(),
+    reason: z
+      .enum(["deep_scan_off", "not_html", "fetch_failed"])
+      .optional(),
+    engines: z
+      .object({
+        local: z.literal(true),
+        openai: z.enum(["used", "not_configured", "unavailable"]),
+      })
+      .strict(),
+    categories: z.array(contentCategoryResultSchema),
+  })
+  .strict();
+
 export interface NormalizedUrl {
   canonicalUrl: string;
   hostname: string;
@@ -66,6 +135,7 @@ export interface SecurityScan extends NormalizedUrl {
   evidence: SecurityRule[];
   intel: ThreatIntelResult[];
   page: PageInspection | null;
+  content: ContentClassification | null;
   recommendations: string;
 }
 

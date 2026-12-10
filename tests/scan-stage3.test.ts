@@ -45,6 +45,7 @@ const cacheValue: RedisScan = {
   evidence: [],
   intel: [],
   page: null,
+  content: null,
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   scannedAt,
@@ -63,6 +64,7 @@ const databaseRow: Scan = {
   evidence: [],
   intel: [],
   page: null,
+  content: null,
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   visitorId,
@@ -148,9 +150,9 @@ afterEach(() => {
 
 describe("Stage 3 Redis cache and shared rate limit", () => {
   it("uses a new cache version so older results are ignored", () => {
-    expect(ENGINE_VERSION).toBe("deep-v1");
+    expect(ENGINE_VERSION).toBe("deep-v2");
     expect(getScanCacheKey(normalized.value.hash, "quick")).toContain(
-      "pg:scan:deep-v1:quick:",
+      "pg:scan:deep-v2:quick:",
     );
   });
 
@@ -225,6 +227,7 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
       "evidence",
       "intel",
       "page",
+      "content",
       "recommendations",
       "engineVersion",
       "scannedAt",

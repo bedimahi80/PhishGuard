@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LoaderCircle, Search, Trash2 } from "lucide-react";
-import ContentPlaceholder from "./ContentPlaceholder";
+import ContentReport from "./ContentReport";
 import SecurityReport from "./SecurityReport";
 import type { SecurityScan, Verdict } from "@/lib/types";
 
@@ -311,7 +311,7 @@ export default function ScanForm() {
           scan={scan}
           source={source}
         />
-        <ContentPlaceholder />
+        <ContentReport content={scan?.content ?? null} />
       </div>
 
       <section

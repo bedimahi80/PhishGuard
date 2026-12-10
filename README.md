@@ -12,7 +12,7 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 - Checks Upstash Redis before PostgreSQL and shares a 20-scans-per-minute limit.
 - Checks threat-intelligence providers without opening the submitted website.
 - Offers an optional safe HTML-only Deep Scan with separate rate and cooldown limits.
-- Keeps website content classification separate as a later-stage feature.
+- Adds optional Deep Scan website content classification after page inspection.
 - Includes a small in-memory API rate limit.
 
 ## How it works
@@ -130,6 +130,18 @@ npm run test
 npm run build
 ```
 
+## Stage 5B: Website Content Classification
+
+Deep Scan can classify a downloaded HTML page as **Clear**, **Possible**, **Likely**, or **Not checked** for adult content, violence, hate, harassment or offensive language, gambling, drugs, and other sensitive content. A simple local word list checks some categories. When `OPENAI_API_KEY` is set, PhishGuard also sends the page title and up to 4,000 visible text characters to OpenAI's `omni-moderation-latest` moderation model.
+
+Content classification is separate from security. It does not change the URL risk score, verdict, or security confidence. Moderation scores are signals, not proof, and automated results can be wrong. News, education, and health pages may trigger weak **Possible** results.
+
+OpenAI is optional. If the key is missing, the call fails, or the 5-second timeout expires, PhishGuard keeps the local result and does not stop the scan. Moderation requests are limited to 30 calls per minute. No URL is sent to OpenAI.
+
+Downloaded page text is kept only in server memory for this classification. It is not stored in PostgreSQL or Redis, logged, sent back to the browser, or rendered as HTML. Only small category labels, confidence, engines, and evidence-source names are saved.
+
+Images are not classified yet. The inspector handles HTML text only, and image moderation would require additional image download and safety controls. It is intentionally not enabled in this stage.
+
 ## Project folders
 
 - `src/app` — the home page and the `/api/scan` endpoint.
@@ -137,7 +149,7 @@ npm run build
 - `src/lib/url` — URL validation and normalization.
 - `src/lib/engines/security` — security rules, brand names, and scoring.
 - `src/lib/inspector` — safe HTML download and page analysis for Deep Scan.
-- `src/lib/engines/content` — placeholder for future content classification.
+- `src/lib/engines/content` — local and optional OpenAI website content classification.
 - `tests` — URL validation, scoring, and mocked scan, cache, and rate-limit tests.
 
 ## Security notes
@@ -159,7 +171,7 @@ This is an automated estimate based on URL text, threat-intelligence checks, and
 3. **Stage 3:** Redis cache and shared rate limits (this stage).
 4. **Stage 4:** Threat intelligence checks.
 5. **Stage 5A:** Safe page inspection without a browser or JavaScript execution.
-6. **Stage 5B:** Content classification.
+6. **Stage 5B:** Separate website content classification.
 7. **Stage 6:** Accounts, admin tools, Docker, and CI.
 
 ## License

@@ -317,6 +317,7 @@ describe("Stage 4 threat intelligence", () => {
       evidence: [],
       intel: null,
       page: null,
+      content: null,
       recommendations: "Use care with unfamiliar sites.",
       engineVersion: "rules-v1",
       visitorId: "visitor",

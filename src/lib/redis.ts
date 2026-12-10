@@ -7,6 +7,7 @@ type RedisStatus =
       client: Redis;
       rateLimiter: Ratelimit | null;
       deepRateLimiter: Ratelimit | null;
+      moderationRateLimiter: Ratelimit | null;
     }
   | {
       status: "not-configured";
@@ -27,6 +28,10 @@ type RedisGlobals = typeof globalThis & {
   __phishGuardDeepRateLimiter?: {
     client: Redis;
     salt: string;
+    limiter: Ratelimit;
+  };
+  __phishGuardModerationRateLimiter?: {
+    client: Redis;
     limiter: Ratelimit;
   };
 };
@@ -57,6 +62,7 @@ export function getRedisState(): RedisStatus {
   const salt = process.env.RATE_LIMIT_SALT;
   let rateLimiter: Ratelimit | null = null;
   let deepRateLimiter: Ratelimit | null = null;
+  let moderationRateLimiter: Ratelimit | null = null;
 
   if (salt) {
     if (
@@ -98,5 +104,28 @@ export function getRedisState(): RedisStatus {
     deepRateLimiter = globalForRedis.__phishGuardDeepRateLimiter.limiter;
   }
 
-  return { status: "configured", client, rateLimiter, deepRateLimiter };
+  if (
+    !globalForRedis.__phishGuardModerationRateLimiter ||
+    globalForRedis.__phishGuardModerationRateLimiter.client !== client
+  ) {
+    globalForRedis.__phishGuardModerationRateLimiter = {
+      client,
+      limiter: new Ratelimit({
+        redis: client,
+        limiter: Ratelimit.slidingWindow(30, "1 m"),
+        prefix: "pg:openai-moderation",
+        analytics: false,
+      }),
+    };
+  }
+  moderationRateLimiter =
+    globalForRedis.__phishGuardModerationRateLimiter.limiter;
+
+  return {
+    status: "configured",
+    client,
+    rateLimiter,
+    deepRateLimiter,
+    moderationRateLimiter,
+  };
 }

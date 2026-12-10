@@ -72,7 +72,7 @@ describe("Stage 5A deep scan", () => {
       getScanCacheKey("a".repeat(64), "deep"),
     );
     expect(getScanCacheKey("a".repeat(64), "deep")).toContain(
-      "pg:scan:deep-v1:deep:",
+      "pg:scan:deep-v2:deep:",
     );
   });
 
@@ -245,6 +245,7 @@ describe("Stage 5A deep scan", () => {
       evidence: [],
       intel: null,
       page: null,
+      content: null,
       recommendations: "Use care with unfamiliar sites.",
       engineVersion: "intel-v2",
       visitorId,

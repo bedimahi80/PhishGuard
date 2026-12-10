@@ -4,6 +4,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { Redis } from "@upstash/redis";
 import { z } from "zod";
 import { checkThreatIntelligence } from "@/lib/engines/security/intel";
+import { classifyWebsiteContent } from "@/lib/engines/content";
 import { runSecurityRules } from "@/lib/engines/security/rules";
 import { scoreSecurityRules } from "@/lib/engines/security/score";
 import { inspectPage } from "@/lib/inspector/analyze-page";
@@ -161,6 +162,24 @@ async function saveHistory(
               evidence: scan.page.evidence.map((rule) => ({ ...rule })),
             }
           : Prisma.DbNull,
+        content: scan.content
+          ? {
+              analyzed: scan.content.analyzed,
+              ...(scan.content.reason
+                ? { reason: scan.content.reason }
+                : {}),
+              engines: {
+                local: true,
+                openai: scan.content.engines.openai,
+              },
+              categories: scan.content.categories.map((item) => ({
+                category: item.category,
+                result: item.result,
+                confidence: item.confidence,
+                evidenceSource: item.evidenceSource.map((source) => source),
+              })),
+            }
+          : Prisma.DbNull,
         recommendations: scan.recommendations,
         engineVersion: ENGINE_VERSION,
         visitorId,
@@ -281,6 +300,7 @@ export async function POST(request: NextRequest) {
     const evidence = runSecurityRules(normalized.value);
     const intel = await checkThreatIntelligence(normalized.value.canonicalUrl);
     let page: PageInspection | null = null;
+    let visibleText = "";
 
     if (mode === "deep") {
       try {
@@ -288,6 +308,7 @@ export async function POST(request: NextRequest) {
           normalized.value.canonicalUrl,
           normalized.value.registrableDomain,
         );
+        visibleText = analyzed.visibleText;
         page = {
           status: analyzed.status,
           finalUrl: analyzed.finalUrl,
@@ -305,7 +326,12 @@ export async function POST(request: NextRequest) {
     }
 
     const result = scoreSecurityRules(evidence, intel, page?.evidence ?? []);
-    return { ...normalized.value, ...result, intel, page };
+    const content = await classifyWebsiteContent(
+      mode === "deep",
+      page,
+      visibleText,
+    );
+    return { ...normalized.value, ...result, intel, page, content };
   };
 
   const cacheKey = getScanCacheKey(normalized.value.hash, mode);
