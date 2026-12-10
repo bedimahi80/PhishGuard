@@ -3,6 +3,9 @@ import type { SecurityScan } from "@/lib/types";
 
 interface SecurityReportProps {
   scan: SecurityScan | null;
+  source?: "database" | "fresh" | null;
+  originalScanTime?: string | null;
+  saved?: boolean;
 }
 
 const verdictStyles = {
@@ -23,7 +26,12 @@ const verdictStyles = {
   },
 };
 
-export default function SecurityReport({ scan }: SecurityReportProps) {
+export default function SecurityReport({
+  scan,
+  source = null,
+  originalScanTime = null,
+  saved,
+}: SecurityReportProps) {
   if (!scan) {
     return (
       <section
@@ -62,6 +70,21 @@ export default function SecurityReport({ scan }: SecurityReportProps) {
           {scan.verdict}
         </span>
       </div>
+
+      {source && (
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+            {source === "fresh"
+              ? "Fresh scan"
+              : `Saved result from ${originalScanTime ? new Date(originalScanTime).toLocaleString() : "history"}`}
+          </span>
+          {saved === false && (
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              History is off because the database is not connected.
+            </p>
+          )}
+        </div>
+      )}
 
       <div className="mt-6">
         <div className="mb-2 flex items-center justify-between">

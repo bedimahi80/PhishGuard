@@ -7,6 +7,8 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 - Checks URL text without visiting or downloading anything from the submitted website.
 - Normalizes supported URLs and blocks local or private network addresses.
 - Shows a score from 0 to 100, a verdict, confidence, evidence, and recommendations.
+- Saves anonymous scan history in PostgreSQL with Prisma when the database is available.
+- Reuses a recent scan for the same normalized URL and shows the latest ten scans for this browser.
 - Keeps website content classification separate as a later-stage feature.
 - Includes a small in-memory API rate limit.
 
@@ -21,7 +23,7 @@ PhishGuard does **not** make a network request to the submitted URL in this stag
 
 ## Run on Windows
 
-Install Node.js 20.9 or newer, then open PowerShell in this folder:
+Install Node.js 20.19 or newer (or 22.12 or newer, or 24 or newer), then open PowerShell in this folder:
 
 ```powershell
 npm install
@@ -29,6 +31,30 @@ npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
+
+## Stage 2: Neon database and scan history
+
+1. Create a PostgreSQL project in [Neon](https://neon.tech/) and copy its connection string.
+2. Put the connection string in the `DATABASE_URL` line in `.env`. Keep `.env` private; it is ignored by Git.
+3. If `DATABASE_URL` uses Neon’s `-pooler` host, also put the direct (non-pooler) connection string in `DIRECT_URL` for Prisma migrations. The app uses `DATABASE_URL`; Prisma uses `DIRECT_URL` when it is set.
+4. Install dependencies and generate Prisma’s client:
+
+   ```powershell
+   npm install
+   npm run db:generate
+   ```
+
+5. Create the first database tables:
+
+   ```powershell
+   npm run db:migrate -- --name init_scan
+   ```
+
+6. Start the app with `npm run dev`. Use `npm run db:studio` if you want to view saved records.
+
+PhishGuard stores submitted and normalized URLs, the URL hash, scan results, and a random anonymous visitor ID. It does not store IP addresses. Scan history is grouped by a private browser cookie, not by a login. You can clear your own saved history from the page.
+
+**Privacy:** submitted URLs may contain private tokens or other sensitive information. Do not scan private links.
 
 Run the checks:
 
@@ -45,7 +71,7 @@ npm run build
 - `src/lib/url` — URL validation and normalization.
 - `src/lib/engines/security` — security rules, brand names, and scoring.
 - `src/lib/engines/content` — placeholder for future content classification.
-- `tests` — URL validation and scoring tests.
+- `tests` — URL validation, scoring, and mocked scan-history API tests.
 
 ## Security notes
 
@@ -62,7 +88,7 @@ This is an automated estimate based on the URL text only. It is not a guarantee 
 ## Roadmap
 
 1. **Stage 1:** URL analysis MVP (this stage).
-2. **Stage 2:** PostgreSQL and Prisma scan history.
+2. **Stage 2:** PostgreSQL and Prisma scan history (this stage).
 3. **Stage 3:** Redis cache and shared rate limits.
 4. **Stage 4:** Threat intelligence APIs.
 5. **Stage 5:** Deep scan with Playwright and content classification.

@@ -1,0 +1,42 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum Verdict {
+  HARMLESS
+  SUSPICIOUS
+  MALICIOUS
+  INVALID
+  UNDETECTED
+}
+
+enum Confidence {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model Scan {
+  id                String     @id @default(cuid())
+  originalUrl       String
+  canonicalUrl      String
+  urlHash           String
+  hostname          String
+  registrableDomain String
+  riskScore         Int
+  verdict           Verdict
+  confidence        Confidence
+  evidence          Json
+  recommendations   Json
+  engineVersion     String
+  visitorId         String
+  createdAt         DateTime   @default(now())
+
+  @@index([urlHash])
+  @@index([visitorId])
+}

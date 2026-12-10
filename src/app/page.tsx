@@ -1,5 +1,4 @@
 import { ShieldCheck } from "lucide-react";
-import ContentPlaceholder from "@/components/ContentPlaceholder";
 import ScanForm from "@/components/ScanForm";
 
 export default function Home() {
@@ -30,10 +29,6 @@ export default function Home() {
         </section>
 
         <ScanForm />
-
-        <div className="mt-6">
-          <ContentPlaceholder />
-        </div>
       </main>
 
       <footer className="mx-auto max-w-5xl px-5 pb-8 text-xs leading-5 text-slate-500 dark:text-slate-400">
