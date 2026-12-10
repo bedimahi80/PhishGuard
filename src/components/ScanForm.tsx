@@ -17,7 +17,7 @@ interface RecentScan {
 interface ScanResponse {
   ok: true;
   scan: SecurityScan;
-  source: "database" | "fresh";
+  source: "database" | "fresh" | "redis";
   originalScanTime?: string;
   saved: boolean;
 }
@@ -62,7 +62,9 @@ const examples = [
 export default function ScanForm() {
   const [url, setUrl] = useState("");
   const [scan, setScan] = useState<SecurityScan | null>(null);
-  const [source, setSource] = useState<"database" | "fresh" | null>(null);
+  const [source, setSource] = useState<
+    "database" | "fresh" | "redis" | null
+  >(null);
   const [originalScanTime, setOriginalScanTime] = useState<string | null>(null);
   const [saved, setSaved] = useState<boolean | undefined>(undefined);
   const [recentScans, setRecentScans] = useState<RecentScan[]>([]);
@@ -131,6 +133,14 @@ export default function ScanForm() {
       const result = (await response.json()) as
         | ScanResponse
         | { ok: false; error: string };
+
+      if (response.status === 429) {
+        const retryAfter = response.headers.get("Retry-After") ?? "60";
+        setError(
+          `Too many scans. Please try again in ${retryAfter} seconds.`,
+        );
+        return;
+      }
 
       if (!response.ok || !result.ok) {
         setError(result.ok ? "The scan could not be completed." : result.error);

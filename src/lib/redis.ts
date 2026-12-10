@@ -1,0 +1,76 @@
+import { Ratelimit } from "@upstash/ratelimit";
+import { Redis } from "@upstash/redis";
+
+type RedisStatus =
+  | {
+      status: "configured";
+      client: Redis;
+      rateLimiter: Ratelimit | null;
+    }
+  | {
+      status: "not-configured";
+      message: "redis not configured";
+    };
+
+type RedisGlobals = typeof globalThis & {
+  __phishGuardRedis?: {
+    url: string;
+    token: string;
+    client: Redis;
+  };
+  __phishGuardRateLimiter?: {
+    client: Redis;
+    salt: string;
+    limiter: Ratelimit;
+  };
+};
+
+const globalForRedis = globalThis as RedisGlobals;
+
+export function getRedisState(): RedisStatus {
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+
+  if (!url || !token) {
+    return { status: "not-configured", message: "redis not configured" };
+  }
+
+  if (
+    !globalForRedis.__phishGuardRedis ||
+    globalForRedis.__phishGuardRedis.url !== url ||
+    globalForRedis.__phishGuardRedis.token !== token
+  ) {
+    globalForRedis.__phishGuardRedis = {
+      url,
+      token,
+      client: new Redis({ url, token }),
+    };
+  }
+
+  const client = globalForRedis.__phishGuardRedis.client;
+  const salt = process.env.RATE_LIMIT_SALT;
+  let rateLimiter: Ratelimit | null = null;
+
+  if (salt) {
+    if (
+      !globalForRedis.__phishGuardRateLimiter ||
+      globalForRedis.__phishGuardRateLimiter.client !== client ||
+      globalForRedis.__phishGuardRateLimiter.salt !== salt
+    ) {
+      globalForRedis.__phishGuardRateLimiter = {
+        client,
+        salt,
+        limiter: new Ratelimit({
+          redis: client,
+          limiter: Ratelimit.slidingWindow(20, "1 m"),
+          prefix: "pg:rate-limit",
+          analytics: false,
+        }),
+      };
+    }
+
+    rateLimiter = globalForRedis.__phishGuardRateLimiter.limiter;
+  }
+
+  return { status: "configured", client, rateLimiter };
+}

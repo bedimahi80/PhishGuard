@@ -3,7 +3,7 @@ import type { SecurityScan } from "@/lib/types";
 
 interface SecurityReportProps {
   scan: SecurityScan | null;
-  source?: "database" | "fresh" | null;
+  source?: "database" | "fresh" | "redis" | null;
   originalScanTime?: string | null;
   saved?: boolean;
 }
@@ -76,7 +76,9 @@ export default function SecurityReport({
           <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
             {source === "fresh"
               ? "Fresh scan"
-              : `Saved result from ${originalScanTime ? new Date(originalScanTime).toLocaleString() : "history"}`}
+              : source === "redis"
+                ? "Fast cache"
+                : `Saved result from ${originalScanTime ? new Date(originalScanTime).toLocaleString() : "history"}`}
           </span>
           {saved === false && (
             <p className="text-xs text-slate-500 dark:text-slate-400">

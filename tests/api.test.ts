@@ -7,9 +7,14 @@ import {
 } from "../src/app/api/scans/route";
 import { POST as postScan } from "../src/app/api/scan/route";
 import { getPrismaClient } from "@/lib/prisma";
+import { getRedisState } from "@/lib/redis";
 
 vi.mock("@/lib/prisma", () => ({
   getPrismaClient: vi.fn(),
+}));
+
+vi.mock("@/lib/redis", () => ({
+  getRedisState: vi.fn(),
 }));
 
 const visitorId = "12000000-0000-4000-8000-000000000001";
@@ -67,6 +72,10 @@ function historyRequest(path: string, cookie = visitorId) {
 beforeEach(() => {
   vi.resetAllMocks();
   useDatabase();
+  vi.mocked(getRedisState).mockReturnValue({
+    status: "not-configured",
+    message: "redis not configured",
+  });
   database.scan.findFirst.mockResolvedValue(null);
   database.scan.create.mockResolvedValue(row);
   database.scan.findMany.mockResolvedValue([]);
@@ -156,6 +165,7 @@ describe("scan history API", () => {
 
   it("returns a fresh result without saving when the database fails", async () => {
     database.scan.findFirst.mockRejectedValue(new Error("database unavailable"));
+    database.scan.create.mockRejectedValue(new Error("database unavailable"));
 
     const response = await postScan(scanRequest());
     const result = await response.json();
