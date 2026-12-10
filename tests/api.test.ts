@@ -17,6 +17,10 @@ vi.mock("@/lib/redis", () => ({
   getRedisState: vi.fn(),
 }));
 
+vi.mock("@/lib/engines/security/intel", () => ({
+  checkThreatIntelligence: vi.fn().mockResolvedValue([]),
+}));
+
 const visitorId = "12000000-0000-4000-8000-000000000001";
 const otherVisitorId = "12000000-0000-4000-8000-000000000002";
 const fixedTime = new Date("2026-12-10T00:00:00.000Z");
@@ -31,8 +35,9 @@ const row: Scan = {
   verdict: "HARMLESS",
   confidence: "LOW",
   evidence: [],
+  intel: null,
   recommendations: "No strong URL warning signs were found.",
-  engineVersion: "rules-v1",
+  engineVersion: "intel-v1",
   visitorId,
   createdAt: fixedTime,
 };

@@ -10,6 +10,7 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 - Saves anonymous scan history in PostgreSQL with Prisma when the database is available.
 - Reuses a recent scan for the same normalized URL and shows the latest ten scans for this browser.
 - Checks Upstash Redis before PostgreSQL and shares a 20-scans-per-minute limit.
+- Checks threat-intelligence providers without opening the submitted website.
 - Keeps website content classification separate as a later-stage feature.
 - Includes a small in-memory API rate limit.
 
@@ -18,9 +19,10 @@ PhishGuard is a beginner-friendly website that checks a pasted URL for common wa
 1. Paste a URL and choose **Analyze**.
 2. The server validates and normalizes the URL, then calculates its SHA-256 hash.
 3. Simple rules look for patterns such as HTTP, a URL shortener, a suspicious word, or a brand lookalike.
-4. The rules add points to make a score. A result is an estimate, not proof that a website is safe or harmful.
+4. Available threat-intelligence providers check the cleaned URL in parallel.
+5. PhishGuard combines the rule score and provider matches. A result is an estimate, not proof that a website is safe or harmful.
 
-PhishGuard does **not** make a network request to the submitted URL in this stage.
+PhishGuard never opens the submitted website. For threat-list checks, the cleaned URL is sent to Google Safe Browsing, URLhaus, and VirusTotal. OpenPhish's feed is downloaded by the server and checked locally.
 
 ## Run on Windows
 
@@ -76,6 +78,35 @@ POST /api/scan
 
 Redis keeps only scan results for up to 24 hours. Raw IP addresses are never stored; the rate limiter uses a salted SHA-256 hash of the client IP.
 
+## Stage 4: Threat intelligence checks
+
+The provider keys are server-only. Put them in `.env` using the placeholder names in `.env.example`. Never use a `NEXT_PUBLIC_` prefix or share `.env`.
+
+1. **Google Safe Browsing:** In the [Google Cloud Console](https://console.cloud.google.com/), create or select a project, enable the Safe Browsing API, create an API key, and set `GOOGLE_SAFE_BROWSING_API_KEY`. Google provides the API without charge for non-commercial use; its default quota depends on the project.
+2. **URLhaus:** Create an account in the [abuse.ch Authentication Portal](https://auth.abuse.ch/), obtain an Auth-Key, and set `ABUSECH_AUTH_KEY`. The community API is free under its fair-use rules; commercial use may need a paid plan.
+3. **VirusTotal:** Create an account at [VirusTotal](https://www.virustotal.com/) and copy your API key from the account page into `VIRUSTOTAL_API_KEY`. PhishGuard only looks up existing reports and never submits a URL for scanning. It applies a shared limit of 4 checks per minute and 450 per day; without Redis, the per-minute limit is kept in memory.
+4. **OpenPhish:** No key is needed. PhishGuard downloads the [Community Feed](https://openphish.com/phishing_feeds.html) at most every 12 hours and checks the exact URL locally. The community feed is limited and its terms permit personal, academic, or independent research that does not support an organization's business operations.
+
+After Stage 2 has created the database tables, apply the new column and regenerate Prisma's client:
+
+```powershell
+npm run db:migrate -- --name add_threat_intel
+npm run db:generate
+```
+
+Before sharing, PhishGuard removes any `user:password@` part and fragment from the URL. Google Safe Browsing receives it in a JSON lookup request, URLhaus receives it in the `url` form field, and VirusTotal receives its unpadded base64url form as a report lookup ID. PhishGuard never uploads a URL to VirusTotal for a new scan. OpenPhish receives no individual submitted URL; its text feed is downloaded to the server and checked locally. A missing key skips that provider, and a slow or unavailable provider does not stop a scan.
+
+Free-plan notes from the providers:
+
+- Google Safe Browsing is non-commercial and has a project-specific quota.
+- URLhaus Community is free under fair use; its commercial API may require a paid subscription.
+- VirusTotal API keys are subject to the provider's public API limits; PhishGuard uses the lower limits above.
+- OpenPhish Community is refreshed every 12 hours and is limited; its terms restrict use to non-commercial personal or research activity.
+
+**These free tiers are for non-commercial use. A commercial product needs paid plans or other providers.**
+
+Google-listed results include Google's required advisory attribution. No-match results can still miss a threat or incorrectly flag a safe URL.
+
 Run the checks:
 
 ```powershell
@@ -110,7 +141,7 @@ This is an automated estimate based on the URL text only. It is not a guarantee 
 1. **Stage 1:** URL analysis MVP (this stage).
 2. **Stage 2:** PostgreSQL and Prisma scan history (this stage).
 3. **Stage 3:** Redis cache and shared rate limits (this stage).
-4. **Stage 4:** Threat intelligence APIs.
+4. **Stage 4:** Threat intelligence checks.
 5. **Stage 5:** Deep scan with Playwright and content classification.
 6. **Stage 6:** Accounts, admin tools, Docker, and CI.
 

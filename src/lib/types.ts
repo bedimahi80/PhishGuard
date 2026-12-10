@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 export type Verdict =
   | "HARMLESS"
   | "SUSPICIOUS"
@@ -6,6 +8,27 @@ export type Verdict =
   | "UNDETECTED";
 
 export type Confidence = "LOW" | "MEDIUM" | "HIGH";
+
+export const threatIntelResultSchema = z
+  .object({
+    provider: z.enum([
+      "google-safe-browsing",
+      "urlhaus",
+      "openphish",
+      "virustotal",
+    ]),
+    status: z.enum([
+      "listed",
+      "not_listed",
+      "no_data",
+      "unavailable",
+      "not_configured",
+    ]),
+    detail: z.string(),
+  })
+  .strict();
+
+export type ThreatIntelResult = z.infer<typeof threatIntelResultSchema>;
 
 export interface SecurityRule {
   id: string;
@@ -26,7 +49,8 @@ export interface NormalizedUrl {
 export interface SecurityScan extends NormalizedUrl {
   score: number;
   verdict: Exclude<Verdict, "INVALID" | "UNDETECTED">;
-  confidence: Exclude<Confidence, "HIGH">;
+  confidence: Confidence;
   evidence: SecurityRule[];
+  intel: ThreatIntelResult[];
   recommendations: string;
 }

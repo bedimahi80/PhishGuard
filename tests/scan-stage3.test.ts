@@ -21,6 +21,10 @@ vi.mock("@/lib/redis", () => ({
   getRedisState: vi.fn(),
 }));
 
+vi.mock("@/lib/engines/security/intel", () => ({
+  checkThreatIntelligence: vi.fn().mockResolvedValue([]),
+}));
+
 const visitorId = "22000000-0000-4000-8000-000000000001";
 const requestIp = "198.51.100.24";
 const normalized = validateAndNormalizeUrl("https://example.com");
@@ -39,6 +43,7 @@ const cacheValue: RedisScan = {
   verdict: "HARMLESS",
   confidence: "LOW",
   evidence: [],
+  intel: [],
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   scannedAt,
@@ -55,6 +60,7 @@ const databaseRow: Scan = {
   verdict: "HARMLESS",
   confidence: "LOW",
   evidence: [],
+  intel: [],
   recommendations: "No strong URL warning signs were found.",
   engineVersion: ENGINE_VERSION,
   visitorId,
@@ -206,6 +212,7 @@ describe("Stage 3 Redis cache and shared rate limit", () => {
       "verdict",
       "confidence",
       "evidence",
+      "intel",
       "recommendations",
       "engineVersion",
       "scannedAt",

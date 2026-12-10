@@ -251,6 +251,10 @@ export default function ScanForm() {
             )}
           </button>
         </div>
+        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+          To check threat lists, the URL is sent to Google Safe Browsing,
+          URLhaus and VirusTotal.
+        </p>
         {error && (
           <p className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-800 dark:bg-rose-950/60 dark:text-rose-200" role="alert">
             {error}

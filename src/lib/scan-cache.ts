@@ -1,9 +1,12 @@
 import { isIP } from "node:net";
 import { z } from "zod";
-import type { SecurityScan } from "@/lib/types";
+import {
+  threatIntelResultSchema,
+  type SecurityScan,
+} from "@/lib/types";
 
 export const CACHE_TTL_HOURS = 24;
-export const ENGINE_VERSION = "rules-v1";
+export const ENGINE_VERSION = "intel-v1";
 
 export const redisScanSchema = z
   .object({
@@ -13,7 +16,7 @@ export const redisScanSchema = z
     registrableDomain: z.string().min(1),
     riskScore: z.number().int().min(0).max(100),
     verdict: z.enum(["HARMLESS", "SUSPICIOUS", "MALICIOUS"]),
-    confidence: z.enum(["LOW", "MEDIUM"]),
+    confidence: z.enum(["LOW", "MEDIUM", "HIGH"]),
     evidence: z.array(
       z.object({
         id: z.string(),
@@ -22,6 +25,7 @@ export const redisScanSchema = z
         explanation: z.string(),
       }),
     ),
+    intel: z.array(threatIntelResultSchema),
     recommendations: z.string(),
     engineVersion: z.literal(ENGINE_VERSION),
     scannedAt: z.string().datetime(),
@@ -49,6 +53,7 @@ export function toRedisScan(scan: SecurityScan, scannedAt: string): RedisScan {
       points: rule.points,
       explanation: rule.explanation,
     })),
+    intel: scan.intel,
     recommendations: scan.recommendations,
     engineVersion: ENGINE_VERSION,
     scannedAt,
@@ -71,6 +76,7 @@ export function fromRedisScan(scan: RedisScan): SecurityScan {
     verdict: scan.verdict,
     confidence: scan.confidence,
     evidence: scan.evidence,
+    intel: scan.intel,
     recommendations: scan.recommendations,
   };
 }

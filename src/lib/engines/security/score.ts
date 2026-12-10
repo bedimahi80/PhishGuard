@@ -1,27 +1,99 @@
-import type { SecurityRule, Verdict } from "@/lib/types";
+import type {
+  Confidence,
+  SecurityRule,
+  ThreatIntelResult,
+  Verdict,
+} from "@/lib/types";
 
 export interface ScoreResult {
   score: number;
   verdict: Exclude<Verdict, "INVALID" | "UNDETECTED">;
-  confidence: "LOW" | "MEDIUM";
+  confidence: Confidence;
   recommendations: string;
+  evidence: SecurityRule[];
 }
 
-export function scoreSecurityRules(rules: SecurityRule[]): ScoreResult {
-  const score = Math.min(
+function getIntelMinimum(result: ThreatIntelResult): number {
+  if (result.status !== "listed") return 0;
+
+  if (
+    result.provider === "google-safe-browsing" ||
+    result.provider === "openphish"
+  ) {
+    return 90;
+  }
+  if (result.provider === "urlhaus") {
+    return result.detail === "online" ? 90 : result.detail === "offline" ? 75 : 0;
+  }
+  if (result.provider === "virustotal") {
+    const malicious = Number(result.detail.match(/(\d+) malicious/)?.[1] ?? 0);
+    const suspicious = Number(result.detail.match(/(\d+) suspicious/)?.[1] ?? 0);
+    if (malicious >= 3) return 85;
+    if (malicious >= 1 || suspicious >= 3) return 50;
+  }
+
+  return 0;
+}
+
+function isConfirmedThreat(result: ThreatIntelResult): boolean {
+  if (result.status !== "listed") return false;
+  if (result.provider !== "virustotal") return true;
+
+  const malicious = Number(result.detail.match(/(\d+) malicious/)?.[1] ?? 0);
+  const suspicious = Number(result.detail.match(/(\d+) suspicious/)?.[1] ?? 0);
+  return malicious > 0 || suspicious >= 3;
+}
+
+function makeIntelEvidence(result: ThreatIntelResult): SecurityRule {
+  const providerName = {
+    "google-safe-browsing": "Google Safe Browsing",
+    urlhaus: "URLhaus",
+    openphish: "OpenPhish",
+    virustotal: "VirusTotal",
+  }[result.provider];
+
+  return {
+    id: `intel-${result.provider}`,
+    title: `${providerName} listed this URL`,
+    points: 0,
+    explanation: `${providerName} reported a suspected threat; this URL may pose a risk. ${result.detail}`,
+  };
+}
+
+export function scoreSecurityRules(
+  rules: SecurityRule[],
+  intel: ThreatIntelResult[] = [],
+): ScoreResult {
+  const rulesScore = Math.min(
     100,
     rules.reduce((total, rule) => total + rule.points, 0),
   );
+  const intelMinimum = Math.max(0, ...intel.map(getIntelMinimum));
+  const score = Math.max(rulesScore, intelMinimum);
   const verdict =
     score < 25 ? "HARMLESS" : score < 60 ? "SUSPICIOUS" : "MALICIOUS";
 
-  // This stage only reads URL text, so its confidence never reaches HIGH.
-  const confidence = rules.length < 2 ? "LOW" : "MEDIUM";
+  const hasConfirmedThreat = intel.some(isConfirmedThreat);
+  const confidence = hasConfirmedThreat
+    ? "HIGH"
+    : rules.length < 2
+      ? "LOW"
+      : "MEDIUM";
   const recommendations = {
     HARMLESS: "No strong URL warning signs were found. Still check that you trust the website.",
     SUSPICIOUS: "Do not enter personal information until you confirm the website through an official source.",
     MALICIOUS: "Avoid opening this link or sharing information. Visit the service using its official website instead.",
   }[verdict];
 
-  return { score, verdict, confidence, recommendations };
+  const intelEvidence = intel
+    .filter((result) => result.status === "listed")
+    .map(makeIntelEvidence);
+
+  return {
+    score,
+    verdict,
+    confidence,
+    recommendations,
+    evidence: [...rules, ...intelEvidence],
+  };
 }

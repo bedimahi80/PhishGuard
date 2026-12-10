@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import type { Redis } from "@upstash/redis";
 import { z } from "zod";
+import { checkThreatIntelligence } from "@/lib/engines/security/intel";
 import { runSecurityRules } from "@/lib/engines/security/rules";
 import { scoreSecurityRules } from "@/lib/engines/security/score";
 import type { SecurityScan } from "@/lib/types";
@@ -103,6 +104,7 @@ async function saveHistory(
           points: rule.points,
           explanation: rule.explanation,
         })),
+        intel: scan.intel,
         recommendations: scan.recommendations,
         engineVersion: ENGINE_VERSION,
         visitorId,
@@ -172,10 +174,11 @@ export async function POST(request: NextRequest) {
   }
 
   const visitor = getVisitor(request);
-  const makeFreshScan = (): SecurityScan => {
+  const makeFreshScan = async (): Promise<SecurityScan> => {
     const evidence = runSecurityRules(normalized.value);
-    const result = scoreSecurityRules(evidence);
-    return { ...normalized.value, ...result, evidence };
+    const intel = await checkThreatIntelligence(normalized.value.canonicalUrl);
+    const result = scoreSecurityRules(evidence, intel);
+    return { ...normalized.value, ...result, intel };
   };
 
   const cacheKey = getScanCacheKey(normalized.value.hash);
@@ -228,6 +231,7 @@ export async function POST(request: NextRequest) {
       const recentScan = await database.scan.findFirst({
         where: {
           urlHash: normalized.value.hash,
+          engineVersion: ENGINE_VERSION,
           createdAt: {
             gte: new Date(Date.now() - CACHE_TTL_HOURS * 60 * 60 * 1000),
           },
@@ -265,7 +269,7 @@ export async function POST(request: NextRequest) {
     // Keep scanning when PostgreSQL is unavailable.
   }
 
-  const scan = makeFreshScan();
+  const scan = await makeFreshScan();
   const scannedAt = new Date().toISOString();
   const saved = await saveHistory(scan, parsedBody.data.url, visitor.visitorId);
   await cacheScan(redisClient, scan, scannedAt);

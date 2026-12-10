@@ -1,11 +1,14 @@
 import { isIP } from "node:net";
 import { z } from "zod";
 import type { Scan } from "@/generated/prisma/client";
-import type { SecurityScan } from "@/lib/types";
+import {
+  threatIntelResultSchema,
+  type SecurityScan,
+} from "@/lib/types";
 
 const storedResultSchema = z.object({
   verdict: z.enum(["HARMLESS", "SUSPICIOUS", "MALICIOUS"]),
-  confidence: z.enum(["LOW", "MEDIUM"]),
+  confidence: z.enum(["LOW", "MEDIUM", "HIGH"]),
   evidence: z.array(
     z.object({
       id: z.string(),
@@ -14,6 +17,7 @@ const storedResultSchema = z.object({
       explanation: z.string(),
     }),
   ),
+  intel: z.array(threatIntelResultSchema).nullable(),
   recommendations: z.string(),
 });
 
@@ -34,6 +38,7 @@ export function toSecurityScan(row: Scan): SecurityScan {
     verdict: result.verdict,
     confidence: result.confidence,
     evidence: result.evidence,
+    intel: result.intel ?? [],
     recommendations: result.recommendations,
   };
 }
