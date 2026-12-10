@@ -1,36 +1,73 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PhishGuard
 
-## Getting Started
+PhishGuard is a beginner-friendly website that checks a pasted URL for common warning signs. It gives a risk score, a verdict, the reasons for the score, and a safety recommendation.
 
-First, run the development server:
+## Features
 
-```bash
+- Checks URL text without visiting or downloading anything from the submitted website.
+- Normalizes supported URLs and blocks local or private network addresses.
+- Shows a score from 0 to 100, a verdict, confidence, evidence, and recommendations.
+- Keeps website content classification separate as a later-stage feature.
+- Includes a small in-memory API rate limit.
+
+## How it works
+
+1. Paste a URL and choose **Analyze**.
+2. The server validates and normalizes the URL, then calculates its SHA-256 hash.
+3. Simple rules look for patterns such as HTTP, a URL shortener, a suspicious word, or a brand lookalike.
+4. The rules add points to make a score. A result is an estimate, not proof that a website is safe or harmful.
+
+PhishGuard does **not** make a network request to the submitted URL in this stage.
+
+## Run on Windows
+
+Install Node.js 20.9 or newer, then open PowerShell in this folder:
+
+```powershell
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Run the checks:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```powershell
+npm run lint
+npm run test
+npm run build
+```
 
-## Learn More
+## Project folders
 
-To learn more about Next.js, take a look at the following resources:
+- `src/app` — the home page and the `/api/scan` endpoint.
+- `src/components` — the URL form and the two separate result cards.
+- `src/lib/url` — URL validation and normalization.
+- `src/lib/engines/security` — security rules, brand names, and scoring.
+- `src/lib/engines/content` — placeholder for future content classification.
+- `tests` — URL validation and scoring tests.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Security notes
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- Do not paste private or sensitive URLs into a public demo.
+- Local/private network hosts are rejected to prepare for possible deep scanning later.
+- Brand and URL rules are simple clues and may miss threats or flag safe sites.
+- The in-memory rate limit resets when the server restarts and is not shared across instances.
+- Future scanning must keep protections against server-side request forgery (SSRF).
 
-## Deploy on Vercel
+## Disclaimer
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+This is an automated estimate based on the URL text only. It is not a guarantee and is not a substitute for security software or careful judgment.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Roadmap
+
+1. **Stage 1:** URL analysis MVP (this stage).
+2. **Stage 2:** PostgreSQL and Prisma scan history.
+3. **Stage 3:** Redis cache and shared rate limits.
+4. **Stage 4:** Threat intelligence APIs.
+5. **Stage 5:** Deep scan with Playwright and content classification.
+6. **Stage 6:** Accounts, admin tools, Docker, and CI.
+
+## License
+
+This project is released under the MIT License. See [LICENSE](./LICENSE).
