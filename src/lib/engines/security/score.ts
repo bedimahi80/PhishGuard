@@ -26,8 +26,7 @@ function getIntelMinimum(result: ThreatIntelResult): number {
     return result.detail === "online" ? 90 : result.detail === "offline" ? 75 : 0;
   }
   if (result.provider === "virustotal") {
-    const malicious = Number(result.detail.match(/(\d+) malicious/)?.[1] ?? 0);
-    const suspicious = Number(result.detail.match(/(\d+) suspicious/)?.[1] ?? 0);
+    const { malicious, suspicious } = getVirusTotalCounts(result.detail);
     if (malicious >= 3) return 85;
     if (malicious >= 1 || suspicious >= 3) return 50;
   }
@@ -35,13 +34,26 @@ function getIntelMinimum(result: ThreatIntelResult): number {
   return 0;
 }
 
-function isConfirmedThreat(result: ThreatIntelResult): boolean {
+function getVirusTotalCounts(detail: string) {
+  const malicious = Number(detail.match(/(\d+) malicious/)?.[1] ?? 0);
+  const suspicious = Number(detail.match(/(\d+) suspicious/)?.[1] ?? 0);
+  return { malicious, suspicious };
+}
+
+function isHighConfidenceMatch(result: ThreatIntelResult): boolean {
   if (result.status !== "listed") return false;
   if (result.provider !== "virustotal") return true;
 
-  const malicious = Number(result.detail.match(/(\d+) malicious/)?.[1] ?? 0);
-  const suspicious = Number(result.detail.match(/(\d+) suspicious/)?.[1] ?? 0);
-  return malicious > 0 || suspicious >= 3;
+  return getVirusTotalCounts(result.detail).malicious >= 3;
+}
+
+function isWeakVirusTotalMatch(result: ThreatIntelResult): boolean {
+  if (result.provider !== "virustotal" || result.status !== "listed") {
+    return false;
+  }
+
+  const { malicious, suspicious } = getVirusTotalCounts(result.detail);
+  return malicious > 0 || suspicious > 0;
 }
 
 function makeIntelEvidence(result: ThreatIntelResult): SecurityRule {
@@ -73,12 +85,11 @@ export function scoreSecurityRules(
   const verdict =
     score < 25 ? "HARMLESS" : score < 60 ? "SUSPICIOUS" : "MALICIOUS";
 
-  const hasConfirmedThreat = intel.some(isConfirmedThreat);
-  const confidence = hasConfirmedThreat
-    ? "HIGH"
-    : rules.length < 2
-      ? "LOW"
-      : "MEDIUM";
+  const hasHighConfidenceMatch = intel.some(isHighConfidenceMatch);
+  const hasWeakVirusTotalMatch = intel.some(isWeakVirusTotalMatch);
+  let confidence: Confidence = rules.length < 2 ? "LOW" : "MEDIUM";
+  if (hasWeakVirusTotalMatch) confidence = "MEDIUM";
+  if (hasHighConfidenceMatch) confidence = "HIGH";
   const recommendations = {
     HARMLESS: "No strong URL warning signs were found. Still check that you trust the website.",
     SUSPICIOUS: "Do not enter personal information until you confirm the website through an official source.",

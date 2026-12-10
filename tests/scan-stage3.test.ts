@@ -145,6 +145,13 @@ afterEach(() => {
 });
 
 describe("Stage 3 Redis cache and shared rate limit", () => {
+  it("uses a new cache version so older results are ignored", () => {
+    expect(ENGINE_VERSION).toBe("intel-v2");
+    expect(getScanCacheKey(normalized.value.hash)).toContain(
+      "pg:scan:intel-v2:",
+    );
+  });
+
   it("uses a Redis hit without querying PostgreSQL", async () => {
     redis.get.mockResolvedValue(cacheValue);
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runSecurityRules } from "../src/lib/engines/security/rules";
 import { scoreSecurityRules } from "../src/lib/engines/security/score";
 import { validateAndNormalizeUrl } from "../src/lib/url/validate";
-import type { NormalizedUrl } from "../src/lib/types";
+import type { NormalizedUrl, ThreatIntelResult } from "../src/lib/types";
 
 function analyze(address: string) {
   const result = validateAndNormalizeUrl(address);
@@ -87,12 +87,66 @@ describe("security rules and score", () => {
   it("never reports high confidence", () => {
     expect(scoreSecurityRules([]).confidence).toBe("LOW");
     expect(
+      scoreSecurityRules([], [
+        {
+          provider: "openphish",
+          status: "not_listed",
+          detail: "No exact URL match was found.",
+        },
+      ]).confidence,
+    ).toBe("LOW");
+    expect(
       scoreSecurityRules([
         { id: "a", title: "A", points: 1, explanation: "A" },
         { id: "b", title: "B", points: 1, explanation: "B" },
       ]).confidence,
     ).toBe("MEDIUM");
   });
+
+  it.each([
+    ["google-safe-browsing", "Threat match found."],
+    ["urlhaus", "online"],
+    ["openphish", "Exact URL match."],
+  ] as const)(
+    "reports high confidence for a confirmed %s match",
+    (provider, detail) => {
+      const result: ThreatIntelResult = {
+        provider,
+        status: "listed",
+        detail,
+      };
+
+      expect(scoreSecurityRules([], [result]).confidence).toBe("HIGH");
+    },
+  );
+
+  it("reports high confidence for at least three VirusTotal malicious engines", () => {
+    const result: ThreatIntelResult = {
+      provider: "virustotal",
+      status: "listed",
+      detail: "3 malicious; 0 suspicious",
+    };
+
+    expect(scoreSecurityRules([], [result]).confidence).toBe("HIGH");
+  });
+
+  it.each([
+    { malicious: 1, suspicious: 0 },
+    { malicious: 2, suspicious: 0 },
+    { malicious: 0, suspicious: 1 },
+    { malicious: 0, suspicious: 3 },
+  ])(
+    "caps weak VirusTotal signals at medium confidence ($malicious malicious, $suspicious suspicious)",
+    ({ malicious, suspicious }) => {
+      const result: ThreatIntelResult = {
+        provider: "virustotal",
+        status: "listed",
+        detail: `${malicious} malicious; ${suspicious} suspicious`,
+      };
+
+      expect(scoreSecurityRules([], [result]).confidence).toBe("MEDIUM");
+    },
+  );
 
   it("adds points for redirect query parameters", () => {
     expect(

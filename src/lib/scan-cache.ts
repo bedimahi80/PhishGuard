@@ -6,7 +6,7 @@ import {
 } from "@/lib/types";
 
 export const CACHE_TTL_HOURS = 24;
-export const ENGINE_VERSION = "intel-v1";
+export const ENGINE_VERSION = "intel-v2";
 
 export const redisScanSchema = z
   .object({
